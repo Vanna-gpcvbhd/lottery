@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lucky Number Draw</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', 'Arial Black', sans-serif;
+    min-height: 100vh;
+    background: linear-gradient(135deg, #8B2E2E 0%, #5C1A1A 50%, #3D0F0F 100%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 20px; overflow-x: hidden; color: #fff;
+  }
+  .snowflake {
+    position: fixed; top: -20px; color: rgba(255,255,255,.85);
+    user-select: none; pointer-events: none; z-index: 1;
+    animation-name: fall; animation-timing-function: linear; animation-iteration-count: infinite;
+  }
+  @keyframes fall {
+    0% { transform: translateY(-10vh) rotate(0deg); }
+    100% { transform: translateY(110vh) rotate(360deg); }
+  }
+  .card {
+    position: relative; z-index: 2; width: 100%; max-width: 640px;
+    background: rgba(255,255,255,.08); border: 3px solid #FFD700; border-radius: 22px;
+    padding: 30px 24px 34px; text-align: center;
+    box-shadow: 0 18px 50px rgba(0,0,0,.5); backdrop-filter: blur(6px);
+  }
+  h1 {
+    font-size: clamp(26px, 6vw, 44px); letter-spacing: 3px; color: #FFD700;
+    text-shadow: 0 4px 14px rgba(0,0,0,.6); margin-bottom: 14px;
+  }
+  #clock { font-size: clamp(13px, 3vw, 17px); color: #FFE9A8; letter-spacing: 1px; margin-bottom: 6px; }
+  #clockCN { font-size: 12px; opacity: .7; margin-bottom: 4px; }
+  .divider { border: none; border-top: 2px dashed rgba(255,215,0,.55); margin: 16px 0 26px; }
+  .balls { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin-bottom: 30px; }
+  .ball {
+    width: 82px; height: 82px; border-radius: 50%;
+    background: radial-gradient(circle at 30% 25%, #ffffff, #d8d8d8 60%, #b0b0b0);
+    color: #8B0000; font-size: 32px; font-weight: 900;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 8px 18px rgba(0,0,0,.45), inset 0 -6px 12px rgba(0,0,0,.15);
+    opacity: 0; transform: scale(.3);
+  }
+  .ball.show { animation: pop .5s ease forwards; }
+  @keyframes pop {
+    0% { opacity: 0; transform: scale(.3) rotate(-180deg); }
+    70% { opacity: 1; transform: scale(1.15) rotate(10deg); }
+    100% { opacity: 1; transform: scale(1) rotate(0); }
+  }
+  button {
+    font-family: inherit; font-size: clamp(16px, 4vw, 22px); font-weight: 800; letter-spacing: 2px;
+    padding: 15px 46px; border: none; border-radius: 50px;
+    background: linear-gradient(135deg, #FFD700, #FFA500); color: #5C1A1A; cursor: pointer;
+    box-shadow: 0 10px 24px rgba(0,0,0,.4); transition: transform .15s, box-shadow .15s;
+  }
+  button:hover:not(:disabled) { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(0,0,0,.5); }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  #soundBtn {
+    position: absolute; top: 14px; right: 14px; padding: 8px 12px; font-size: 16px;
+    border-radius: 12px; background: rgba(255,255,255,.18); color: #FFD700;
+  }
+  .tip { margin-top: 18px; font-size: 13px; opacity: .65; letter-spacing: 1px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <button id="soundBtn">🔊</button>
+  <h1>🎅 LUCKY NUMBER DRAW 🎅</h1>
+  <div id="clock">NG Nigeria (WAT): --</div>
+  <div id="clockCN">北京时间对比：--</div>
+  <hr class="divider">
+  <div class="balls" id="balls"></div>
+  <button id="drawBtn">DRAW NOW</button>
+  <div class="tip">5 lucky numbers · 1 - 100</div>
+</div>
+<script>
+/* ================= 飘雪 ================= */
+(function makeSnow() {
+  const chars = ['❄','❅','❆','•'];
+  for (let i = 0; i < 45; i++) {
+    const s = document.createElement('div');
+    s.className = 'snowflake';
+    s.textContent = chars[Math.floor(Math.random()*chars.length)];
+    s.style.left = Math.random()*100 + 'vw';
+    s.style.fontSize = (Math.random()*16+8) + 'px';
+    s.style.opacity = Math.random()*0.6+0.3;
+    s.style.animationDuration = (Math.random()*8+6) + 's';
+    s.style.animationDelay = (Math.random()*8) + 's';
+    document.body.appendChild(s);
+  }
+})();
+
+/* ================= 实时时间（真实时区，无手动偏移） ================= */
+const clockEl = document.getElementById('clock');
+const cnEl = document.getElementById('clockCN');
+
+function updateClock() {
+  const now = new Date();
+
+  // 尼日利亚拉各斯时间（WAT, UTC+1，全年无夏令时）
+  const ngDate = now.toLocaleDateString('en-US', {
+    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+    timeZone: 'Africa/Lagos'
+  });
+  const ngTime = now.toLocaleTimeString('en-US', {
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
+    timeZone: 'Africa/Lagos'
+  });
+  clockEl.textContent = 'NG Nigeria (WAT): ' + ngDate + ' ' + ngTime;
+
+  // 北京时间
+  const cnText = now.toLocaleString('zh-CN', {
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+    timeZone: 'Asia/Shanghai'
+  });
+  cnEl.textContent = '北京时间对比：' + cnText + ' (UTC+8)';
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+/* ================= 音效 ================= */
+let soundOn = true, audioCtx = null;
+const soundBtn = document.getElementById('soundBtn');
+soundBtn.addEventListener('click', () => {
+  soundOn = !soundOn;
+  soundBtn.textContent = soundOn ? '🔊' : '🔇';
+});
+function beep(freq, dur, type) {
+  if (!soundOn) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  } catch(e) {}
+}
+
+/* ================= 抽奖 ================= */
+const ballsEl = document.getElementById('balls');
+const drawBtn = document.getElementById('drawBtn');
+let drawing = false;
+
+function pickNumbers(count, max) {
+  const pool = [];
+  for (let i = 1; i <= max; i++) pool.push(i);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const idx = Math.floor(Math.random()*pool.length);
+    out.push(pool.splice(idx,1)[0]);
+  }
+  return out.sort((a,b) => a-b);
+}
+
+drawBtn.addEventListener('click', () => {
+  if (drawing) return;
+  drawing = true;
+  drawBtn.disabled = true;
+  drawBtn.textContent = 'DRAWING...';
+  ballsEl.innerHTML = '';
+  const numbers = pickNumbers(5, 100);
+  numbers.forEach((n, i) => {
+    setTimeout(() => {
+      const b = document.createElement('div');
+      b.className = 'ball';
+      b.textContent = n;
+      ballsEl.appendChild(b);
+      requestAnimationFrame(() => b.classList.add('show'));
+      beep(500 + i*120, 0.25, 'triangle');
+      if (i === numbers.length - 1) {
+        setTimeout(() => {
+          beep(880, 0.5, 'sine');
+          drawBtn.disabled = false;
+          drawBtn.textContent = 'DRAW AGAIN';
+          drawing = false;
+        }, 500);
+      }
+    }, i*350);
+  });
+});
+</script>
+</body>
+</html>
